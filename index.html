@@ -484,6 +484,10 @@ const M = {
   leaves:   {t:'الإجازات',i:'🏖',f:[['emp','الموظف','select:emps'],['ltype','نوع الإجازة','list:سنوية|مرضية|عارضة|بدون مرتب|أخرى'],['from','من تاريخ','date'],['to','إلى تاريخ','date'],['note','ملاحظة','text','o']]},
   log:      {t:'سجل النشاط',i:'🕵️',f:[['u','المستخدم'],['act','العملية'],['coll','القسم'],['desc','التفاصيل']]},
   expenses: {t:'المصروفات',i:'🧮',f:[dt,['title','البيان'],['cat','النوع','list:إيجار|رواتب|حوافز|كهرباء ومياه|نقل|تسويق|صيانة|مسحوبات شخصية|أخرى'],['amount','المبلغ','number'],['note','ملاحظات','text','o']]},
+  eqm:   {t:'الأرباح ورأس المال والمسحوبات',i:'🏛',f:[dt,['type','النوع'],['amount','المبلغ','number'],['reason','السبب','text','o'],['src','الوسيلة','text','o']]},
+  banks: {t:'الحسابات البنكية',i:'🏦',f:[['name','اسم البنك'],['open','رصيد افتتاحي','number','o']]},
+  bxf:   {t:'تحويلات الخزنة والبنك',i:'🔁',f:[dt,['dir','النوع'],['bank','البنك'],['amount','المبلغ','number'],['note','ملاحظة','text','o']]},
+  eqa:   {t:'سجل مراجعة الأرباح ورأس المال',i:'🕵️',f:[['u','المستخدم'],['act','العملية'],['desc','التفاصيل']]},
   income: {t:'الإيرادات الأخرى',i:'💹',f:[dt,['title','البيان'],['cat','النوع','list:بيع خردة|عمولات|إيراد خدمات|إيراد تأجير|إيرادات متنوعة'],['amount','المبلغ','number'],['pm','طريقة القبض','list:نقدي|فودافون كاش|انستا باي|تحويل بنكي|شيك'],['note','ملاحظات','text','o']]}
 };
 const MENU = [['dash','📊','الصفحة الرئيسية'],['#','الحركة التجارية'],'sales','purchases','sret','pret',['#','المخزون والأطراف'],['wh','🏬','المخازن'],'products','adj','xfer','customers','suppliers',['#','الموظفين'],'emps','payroll','leaves',['#','المالية'],'cpay','spay','expenses','income',['tre','🏦','الخزنة'],['#','التحليل'],['rep','📈','التقارير'],['set','⚙️','الإعدادات'],'log',['#','تطوير ERP'],['erpQuotes','📝','عروض الأسعار'],['erpReserve','🔒','حجوزات العملاء'],['erpDeliver','🚚','تسليمات البيع'],['erpReceive','📥','استلامات الشراء'],['erpBalances','📦','أرصدة المخازن'],['erpStatus','📊','حالة الفواتير'],['erpLog','🧾','سجل حركات ERP']];
@@ -553,7 +557,7 @@ const ld = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString(
 const today = () => ld(new Date());
 const nameOf = (c, id) => (db[c].find(x => x.id == id) || {}).name || '-';
 const bal = (k, id) => { const [a, b, c] = BM[k].map(n => db[n].filter(x => x.party == id)); return S(a, x => x.total - x.paid) - S(b, x => x.total - (x.paid || 0)) - S(c, x => x.amount) + (+(db[k].find(x => x.id == id) || {}).open || 0); };
-const cash = () => (+db.cfg.cash0 || 0) + S(db.sales, x => x.workflow === 2 ? 0 : x.paid) + S(db.cpay, x => x.amount) + S(db.income, x => x.amount) - S(db.purchases, x => x.workflow === 2 ? 0 : x.paid) - S(db.spay, x => x.amount) - S(db.expenses, x => x.amount) - S(db.sret, x => x.paid || 0) + S(db.pret, x => x.paid || 0);
+const cash = () => (+db.cfg.cash0 || 0) + S(db.sales, x => x.workflow === 2 ? 0 : x.paid) + S(db.cpay, x => x.amount) + S(db.income, x => x.amount) - S(db.purchases, x => x.workflow === 2 ? 0 : x.paid) - S(db.spay, x => x.amount) - S(db.expenses, x => x.amount) - S(db.sret, x => x.paid || 0) + S(db.pret, x => x.paid || 0) + (typeof eqCashDelta == 'function' ? eqCashDelta() : 0);
 const profit = f => S(db.sales.filter(f), x => x.total - x.qty * x.cost) - S(db.sret.filter(f), x => x.total - x.qty * x.cost) + S(db.income.filter(f), x => x.amount) - S(db.expenses.filter(x => f(x) && x.cat != 'مسحوبات شخصية'), x => x.amount);
 
 // ===== القائمة والتنقل =====
@@ -579,7 +583,7 @@ function dash(){
   const cards=[['مبيعات اليوم',net(x=>x.date===t),'🛒'],['مبيعات الشهر',net(pm),'📈'],['أرباح الشهر',profit(pm),'💹'],['ديون العملاء',S(db.customers,c=>Math.max(0,bal('customers',c.id))),'👥'],['مستحق للموردين',S(db.suppliers,c=>Math.max(0,bal('suppliers',c.id))),'🏭'],['رصيد الخزينة',cash(),'🏦'],['مصروفات الشهر',S(db.expenses.filter(pm),x=>x.amount),'💸'],['قيمة المخزون',S(db.products,p=>p.stock*p.cost),'📦']];
   const days=[...Array(7)].map((_,i)=>{const d=ld(new Date(Date.now()-(6-i)*864e5));return[d,net(x=>x.date===d)]});
   const mx=Math.max(...days.map(x=>Math.max(0,x[1])),1),low=db.products.filter(p=>p.stock<=(p.min||0));
-  const recent=erpUnifiedRows?erpUnifiedRows().filter(x=>x.kind!=='quote').slice(0,6):invs('sales').slice(-6).reverse().map(g=>({kind:'sales',g}));
+  const recent=typeof erpUnifiedRows==='function'?erpUnifiedRows().filter(x=>x.kind!=='quote').slice(0,6):invs('sales').slice(-6).reverse().map(g=>({kind:'sales',g}));
   const recentHtml=recent.map(x=>{const g=x.g,kind=x.kind,sale=kind==='sales';return `<button class="dash-recent" onclick="erpOpenInvoice('${kind}','${g.inv}')"><span><b>${sale?'بيع':'شراء'} #${esc(invNo(g)||g.inv)}</b><small>${esc(nameOf(sale?'customers':'suppliers',g.party))} · ${esc(g.date)}</small></span><strong>${money(g.total)} ج.م</strong></button>`}).join('')||'<div class="dash-empty">لا توجد فواتير مسجلة بعد</div>';
   return `<section class="dash-head"><div><span class="dash-kicker">نظرة عامة على نشاط الشركة</span><h1>لوحة التحكم</h1><p>ملخص سريع للحركة المالية والمبيعات والمخزون</p></div><div class="dash-date">📅 ${esc(t)}</div></section>
   <section class="dash-actions"><button onclick="go('sales');openM('sales')">＋ فاتورة بيع</button><button onclick="go('purchases');openM('purchases')">＋ فاتورة شراء</button><button onclick="go('cpay');openM('cpay')">↓ تحصيل من عميل</button><button onclick="go('spay');openM('spay')">↑ سداد لمورد</button><button onclick="go('products')">▦ الأصناف والمخزون</button><button onclick="go('erpInvoices')">▤ متابعة الفواتير</button></section>
@@ -749,6 +753,7 @@ function tre(){
   db.income.forEach(x => mv.push([x.date, 'إيراد آخر — ' + x.title, x.amount]));
   db.sret.forEach(x => x.paid > 0 && mv.push([x.date, 'مرتجع بيع — ' + nameOf('customers', x.party), -x.paid]));
   db.pret.forEach(x => x.paid > 0 && mv.push([x.date, 'مرتجع شراء — ' + nameOf('suppliers', x.party), x.paid]));
+  try { eqCashMoves().forEach(m => mv.push(m)); } catch (e) {}
   if (+db.cfg.cash0) mv.push(['', 'رصيد افتتاحي', +db.cfg.cash0]); mv.sort((a, b) => b[0].localeCompare(a[0]));
   const inn = S(mv.filter(x => x[2] > 0), x => x[2]), out = -S(mv.filter(x => x[2] < 0), x => x[2]);
   return `<div class="bar"><h1>🏦 الخزنة</h1><button class="btn i" onclick="pagePrint()">🖨 طباعة</button></div>
@@ -833,6 +838,7 @@ REP.cashflow = ['حركة الخزينة مع الرصيد الجاري', () => 
   db.income.forEach(x => add(x.date, 'إيراد آخر — ' + x.title, x.amount, 'وارد'));
   db.sret.forEach(x => add(x.date, 'مبلغ مسترد لعميل — ' + nameOf('customers', x.party), x.paid, 'منصرف'));
   db.pret.forEach(x => add(x.date, 'مبلغ مسترد من مورد — ' + nameOf('suppliers', x.party), x.paid, 'وارد'));
+  try { eqCashMoves().forEach(m => add(m[0], m[1], Math.abs(m[2]), m[2] > 0 ? 'وارد' : 'منصرف')); } catch (e) {}
   all.sort((a,b) => String(a.date).localeCompare(String(b.date)));
   const before = rf ? all.filter(x => x.date && x.date < rf) : [];
   let running = (+db.cfg.cash0 || 0) + S(before.filter(x=>x.direction==='وارد'),x=>x.amount) - S(before.filter(x=>x.direction==='منصرف'),x=>x.amount);
@@ -1591,7 +1597,7 @@ dash = function(){
   const cards=[['مبيعات اليوم',net(x=>x.date===t),'🛒'],['مبيعات الشهر',net(pm),'📈'],['أرباح الشهر',profit(pm),'💹'],['ديون العملاء',S(db.customers,c=>Math.max(0,bal('customers',c.id))),'👥'],['مستحق للموردين',S(db.suppliers,c=>Math.max(0,bal('suppliers',c.id))),'🏭'],['رصيد الخزينة',cash(),'🏦'],['مصروفات الشهر',S(db.expenses.filter(pm),x=>x.amount),'💸'],['قيمة المخزون',S(db.products,p=>p.stock*p.cost),'📦']];
   const days=[...Array(7)].map((_,i)=>{const d=ld(new Date(Date.now()-(6-i)*864e5));return[d,net(x=>x.date===d)]});
   const mx=Math.max(...days.map(x=>Math.max(0,x[1])),1),low=db.products.filter(p=>p.stock<=(p.min||0));
-  const recent=erpUnifiedRows?erpUnifiedRows().filter(x=>x.kind!=='quote').slice(0,6):invs('sales').slice(-6).reverse().map(g=>({kind:'sales',g}));
+  const recent=typeof erpUnifiedRows==='function'?erpUnifiedRows().filter(x=>x.kind!=='quote').slice(0,6):invs('sales').slice(-6).reverse().map(g=>({kind:'sales',g}));
   const recentHtml=recent.map(x=>{const g=x.g,kind=x.kind,sale=kind==='sales';return `<button class="dash-recent" onclick="erpOpenInvoice('${kind}','${g.inv}')"><span><b>${sale?'بيع':'شراء'} #${esc(invNo(g)||g.inv)}</b><small>${esc(nameOf(sale?'customers':'suppliers',g.party))} · ${esc(g.date)}</small></span><strong>${money(g.total)} ج.م</strong></button>`}).join('')||'<div class="dash-empty">لا توجد فواتير مسجلة بعد</div>';
   return `<section class="dash-head"><div><span class="dash-kicker">نظرة عامة على نشاط الشركة</span><h1>لوحة التحكم</h1><p>ملخص سريع للحركة المالية والمبيعات والمخزون</p></div><div class="dash-date">📅 ${esc(t)}</div></section>
   <section class="dash-actions"><button onclick="go('sales');openM('sales')">＋ فاتورة بيع</button><button onclick="go('purchases');openM('purchases')">＋ فاتورة شراء</button><button onclick="go('cpay');openM('cpay')">↓ تحصيل من عميل</button><button onclick="go('spay');openM('spay')">↑ سداد لمورد</button><button onclick="go('products')">▦ الأصناف والمخزون</button><button onclick="go('erpInvoices')">▤ متابعة الفواتير</button></section>
@@ -2050,8 +2056,8 @@ function xInfo(){
       if (C && C.Plugins && C.Plugins.Share) { const w = window.open(); w.document.write(html); w.document.close(); w.print(); return; }   // أندرويد: مشاركة
       try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { msg('تعذرت الطباعة — استخدم حفظ PDF'); }
     };
-    $('ib2').onclick = async () => { msg('⏳ جاري التجهيز...'); try { const c = await toCanvas(html); c.toBlob(b => { out(b, 'invoice-' + Date.now() + '.png'); msg(''); }, 'image/png'); } catch (e) { msg('تعذر التحويل لصورة على المتصفح ده — جرّب حفظ PDF'); } };
-    $('ib3').onclick = async () => { msg('⏳ جاري التجهيز...'); try { const c = await toCanvas(html); out(new Blob([mkPdf(c)], {type: 'application/pdf'}), 'invoice-' + Date.now() + '.pdf'); msg(''); } catch (e) { msg('تعذر إنشاء PDF — جرّب الطباعة ثم "حفظ كـ PDF"'); } };
+    $('ib2').onclick = async () => { msg('⏳ جاري التجهيز...'); try { const c = await toCanvas(html); c.toBlob(b => { out(b, fname() + '.png'); msg(''); }, 'image/png'); } catch (e) { msg('تعذر التحويل لصورة على المتصفح ده — جرّب حفظ PDF'); } };
+    $('ib3').onclick = async () => { msg('⏳ جاري التجهيز...'); try { const c = await toCanvas(html); out(new Blob([mkPdf(c)], {type: 'application/pdf'}), fname() + '.pdf'); msg(''); } catch (e) { msg('تعذر إنشاء PDF — جرّب الطباعة ثم "حفظ كـ PDF"'); } };
   }
   // HTML -> Canvas بدون أي مكتبة (SVG foreignObject)
   async function toCanvas(html){
@@ -2100,7 +2106,21 @@ function xInfo(){
     add(enc(t + 'trailer\n<< /Size ' + N + ' /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF'));
     const o = new Uint8Array(len); let q = 0; parts.forEach(b => { o.set(b, q); q += b.length; }); return o;
   }
+  const fname = () => (/^(eq|rep|tre|stmt)/.test(cur) ? 'report-' + cur : 'invoice') + '-' + Date.now();
   async function out(blob, name){
+    const C = window.Capacitor;
+    if (C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.Filesystem && C.Plugins.Share) {   // أندرويد: حفظ فعلي + مشاركة
+      const P = C.Plugins;
+      try {
+        const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(r.error || new Error('read')); r.readAsDataURL(blob); });
+        const w = await P.Filesystem.writeFile({path: name, data, directory: 'CACHE'});
+        let saved = '';
+        try { try { await P.Filesystem.requestPermissions(); } catch (e) {} await P.Filesystem.writeFile({path: 'Accounts/' + name, data, directory: 'DOCUMENTS', recursive: true}); saved = 'Documents/Accounts/' + name; } catch (e) {}
+        msg(saved ? '✅ تم حفظ نسخة في: ' + saved : '');
+        await P.Share.share({title: name, dialogTitle: 'حفظ في مكان تختاره / مشاركة واتساب', url: w.uri});
+      } catch (e) { if (!/cancel|dismiss/i.test(String(e && e.message || e))) alert('تعذر حفظ/مشاركة الملف: ' + (e && e.message || e)); }
+      return;
+    }
     const file = new File([blob], name, {type: blob.type});
     try { if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file], title: name}); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
@@ -2563,7 +2583,7 @@ td,th{padding:11px 12px!important}
     sync:IC.refresh, dark:IC.moon, out:'M9 21H4V3h5M16 17l5-5-5-5M21 12H9'
   };
   const sv = (k, s) => '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (PA[k] || PA.box || IC.box) + '"/></svg>';
-  const TT = {home:'القائمة الرئيسية', dash:'لوحة المتابعة', wh:'المخازن', tre:'الخزنة', rep:'التقارير', set:'الإعدادات', stmt:'كشف حساب'};
+  const TT = {home:'القائمة الرئيسية', dash:'لوحة المتابعة', wh:'المخازن', tre:'الخزنة', rep:'التقارير', set:'الإعدادات', stmt:'كشف حساب', eqProf:'الأرباح', eqPst:'كشف حساب الأرباح', eqCap:'رأس المال', eqDraw:'المسحوبات', eqBank:'البنوك'};
   const ptitle = k => TT[k] || (M[k] && M[k].t) || '';
   const fq = n => String(+(+n || 0).toFixed(2));
 
@@ -2921,6 +2941,7 @@ try{if(cur==='erpQuotes'||cur==='erpReserve'||cur==='erpDeliver'||cur==='erpRece
     ['#','المخزون'], 'products', ['wh','🏬','المخازن'], 'adj', 'xfer',
     ['#','الحسابات والخزينة'], 'customers', 'suppliers', 'cpay', 'spay', ['tre','🏦','الخزنة'], 'expenses', 'income',
     ['#','الموظفون'], 'emps', 'payroll', 'leaves',
+    ['#','الأرباح ورأس المال'], ['eqProf','💹','الأرباح'], ['eqPst','📒','كشف حساب الأرباح'], ['eqCap','🏛','رأس المال'], ['eqDraw','💳','المسحوبات'], ['eqBank','🏦','البنوك'],
     ['#','المتابعة والإدارة'], ['erpInvoices','🧾','كل الفواتير والمتابعة'], ['rep','📈','التقارير'], 'log', ['set','⚙️','الإعدادات']
   ];
   MENU.splice(0, MENU.length, ...cleanMenu);
@@ -3672,5 +3693,235 @@ try{menu()}catch(e){}
 })();
 </script>
 
+<script id="erp-equity-239-js">
+/* ===== 2.4.0-dev — الأرباح ورأس المال والمسحوبات والبنوك (إضافة مستقلة، لا تغيّر منطق الفواتير) =====
+   المبدأ: الأرصدة كلها محسوبة من السجلات (لا توجد قيود مكررة). الإلغاء/التعديل يغيّر حالة السجل فقط،
+   فيتعكس أثره تلقائيًا على الخزنة والبنك والأرباح المتاحة ورأس المال دون أي قيد إضافي. لا يوجد حذف نهائي. */
+(function(){
+'use strict';
+const PAGES = ['eqProf', 'eqPst', 'eqCap', 'eqDraw', 'eqBank'];
+const E = () => db.eqm = db.eqm || [], B = () => db.banks = db.banks || [], X = () => db.bxf = db.bxf || [], A = () => db.eqa = db.eqa || [];
+const live = a => a.filter(r => r.st !== 'x');
+const TYPE = {base: 'رأس مال أساسي', add: 'إضافة لرأس المال', wp: 'سحب من الأرباح', wc: 'سحب من رأس المال'};
+const EQ = {from: '', to: ''};
+const nid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const num = v => { const x = parseFloat(v); return isFinite(x) ? x : NaN; };
+const srcOf = r => r.src || 'cash';
+const srcName = s => (!s || s === 'cash') ? 'الخزنة' : s === 'none' ? 'بدون أثر على الخزنة' : ((B().find(b => b.id == s) || {}).name || 'بنك غير معروف');
+const ord = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (+a.ts || 0) - (+b.ts || 0) || (+a.no || 0) - (+b.no || 0);
+const nextNo = arr => Math.max(0, ...arr.map(r => +r.no || 0)) + 1;
+
+// ---------- الأرصدة (كلها محسوبة من السجلات النشطة فقط) ----------
+const isOut = r => r.type === 'wp' || r.type === 'wc';
+function cashDelta(){
+  let d = 0;
+  live(E()).forEach(r => { if (srcOf(r) !== 'cash') return; if (r.type === 'add') d += +r.amount || 0; else if (isOut(r)) d -= +r.amount || 0; });
+  live(X()).forEach(t => { d += t.dir === 'wdr' ? (+t.amount || 0) : -(+t.amount || 0); });
+  return d;
+}
+window.eqCashDelta = cashDelta;
+// حركات الخزنة الجديدة بنفس صيغة صفحة الخزنة: [تاريخ، بيان، مبلغ بإشارة]
+window.eqCashMoves = function(){
+  const mv = [];
+  live(E()).forEach(r => { if (srcOf(r) !== 'cash') return; if (r.type === 'add') mv.push([r.date, 'إضافة لرأس المال #' + r.no, +r.amount]); else if (isOut(r)) mv.push([r.date, TYPE[r.type] + ' #' + r.no + (r.reason ? ' — ' + r.reason : ''), -r.amount]); });
+  live(X()).forEach(t => mv.push([t.date, (t.dir === 'dep' ? 'إيداع في بنك — ' : 'سحب من بنك — ') + srcName(t.bank), t.dir === 'dep' ? -t.amount : +t.amount]));
+  return mv;
+};
+function bankBal(id){
+  const b = B().find(x => x.id == id); if (!b) return 0;
+  let v = +b.open || 0;
+  live(E()).forEach(r => { if (srcOf(r) !== id) return; if (r.type === 'add') v += +r.amount || 0; else if (isOut(r)) v -= +r.amount || 0; });
+  live(X()).forEach(t => { if (t.bank == id) v += t.dir === 'dep' ? (+t.amount || 0) : -(+t.amount || 0); });
+  return r2(v);
+}
+const sumT = (t, f) => S(live(E()).filter(r => r.type === t && (!f || f(r))), r => r.amount);
+const capBal = () => r2(sumT('base') + sumT('add') - sumT('wc'));
+// الربح المحاسبي: نفس دالة profit() المستخدمة في لوحة المتابعة وتقرير الأرباح (مبيعات - مرتجعات - تكلفة + إيرادات - مصروفات بدون المسحوبات الشخصية)
+const profFor = (from, to) => profit(x => (!from || String(x.date || '') >= from) && (!to || String(x.date || '') <= to));
+const profAvail = () => r2(profFor('', '') - sumT('wp'));
+
+// ---------- فحص الرصيد قبل أي حفظ/تعديل/إلغاء (محاكاة على نسخة ثم تنفيذ فعلي) ----------
+function state(){ return {cash: cash(), banks: B().map(b => [b.id, bankBal(b.id)]), cap: capBal(), prof: profAvail()}; }
+function sim(mut){
+  const oe = db.eqm, ox = db.bxf, before = state();
+  let after;
+  try { db.eqm = oe.map(r => Object.assign({}, r)); db.bxf = ox.map(r => Object.assign({}, r)); mut(); after = state(); }
+  finally { db.eqm = oe; db.bxf = ox; }
+  const bad = (a, b) => a < -0.005 && a < b - 0.005;
+  if (bad(after.cash, before.cash)) return 'رصيد الخزنة لا يكفي. المتاح: ' + money(before.cash);
+  for (const [id, v] of after.banks) { const o = (before.banks.find(x => x[0] == id) || [0, 0])[1]; if (bad(v, o)) return 'رصيد البنك «' + srcName(id) + '» لا يكفي. المتاح: ' + money(o); }
+  if (bad(after.cap, before.cap)) return 'العملية تجعل رصيد رأس المال سالبًا. المتاح: ' + money(before.cap);
+  if (bad(after.prof, before.prof)) return 'المبلغ أكبر من الأرباح المتاحة للتوزيع. المتاح: ' + money(before.prof);
+  return '';
+}
+function audit(rec, act, desc, coll){
+  A().push({id: nid('A'), ts: Date.now(), date: today(), u: ME().u, rec: String(rec), act, desc: String(desc).slice(0, 290)});
+  try { logAct(act, coll || 'eqm', desc); } catch (e) {}
+}
+const describe = r => TYPE[r.type] + ' #' + r.no + ' — ' + money(r.amount) + ' — ' + (r.date || '') + ' — ' + srcName(srcOf(r)) + (r.reason ? ' — ' + r.reason : '');
+const guard = () => { if (typeof canWrite == 'function' && !canWrite('eqm')) { alert('ليس لديك صلاحية لتنفيذ هذه العملية'); return false; } return true; };
+const dateOk = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
+const closeLock = d => { const c = db.cfg && db.cfg.closeDate; return c && d <= c ? 'التاريخ داخل فترة مقفلة (حتى ' + c + ')' : ''; };
+
+// ---------- نافذة الإدخال ----------
+function modal(title, body, onSave, saveLabel){
+  const old = $('eqov'); if (old) old.remove();
+  const ov = document.createElement('div'); ov.id = 'eqov';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px';
+  ov.innerHTML = '<div class="pan" style="max-width:460px;width:100%;max-height:92vh;overflow:auto;background:var(--c,#fff);color:var(--t,#111);padding:16px;border-radius:14px"><h3 style="margin:0 0 10px">' + title + '</h3>' + body + '<div id="eqerr" style="color:#c0392b;font-size:13px;min-height:18px;margin:6px 0"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn n" id="eqx">إلغاء</button><button class="btn p" id="eqs">' + (saveLabel || 'حفظ') + '</button></div></div>';
+  document.body.appendChild(ov);
+  $('eqx').onclick = () => ov.remove();
+  $('eqs').onclick = () => { const e = onSave(); if (e) $('eqerr').textContent = e; else ov.remove(); };
+}
+const srcOpts = (sel, withNone) => (withNone ? '<option value="none"' + (sel == 'none' ? ' selected' : '') + '>بدون أثر على الخزنة (مسجّل مسبقًا في الأرصدة)</option>' : '') +
+  '<option value="cash"' + (sel == 'cash' ? ' selected' : '') + '>الخزنة (الرصيد ' + money(cash()) + ')</option>' +
+  B().filter(b => b.act !== 'n').map(b => '<option value="' + esc(b.id) + '"' + (sel == b.id ? ' selected' : '') + '>بنك: ' + esc(b.name) + ' (الرصيد ' + money(bankBal(b.id)) + ')</option>').join('');
+
+// تسجيل/تعديل سجل (سحب أو رأس مال)
+function openRec(type, id){
+  if (!guard()) return;
+  const cur = id ? E().find(r => r.id == id) : null;
+  if (id && (!cur || cur.st === 'x')) return alert('لا يمكن تعديل عملية ملغاة');
+  const isW = type === 'wp' || type === 'wc';
+  const showType = isW && !cur;
+  const body = (showType ? '<label>نوع السحب</label><select id="eq_t"><option value="wp"' + (type == 'wp' ? ' selected' : '') + '>مسحوبات من الأرباح</option><option value="wc"' + (type == 'wc' ? ' selected' : '') + '>مسحوبات من رأس المال</option></select>' : '<div style="font-weight:700;margin-bottom:6px">' + TYPE[type] + '</div>') +
+    '<label>المبلغ</label><input id="eq_a" type="number" min="0.01" step="0.01" value="' + (cur ? cur.amount : '') + '">' +
+    '<label>التاريخ</label><input id="eq_d" type="date" value="' + (cur ? cur.date : today()) + '">' +
+    '<label>' + (isW ? 'سبب السحب (إجباري)' : 'البيان / ملاحظة') + '</label><input id="eq_r" type="text" maxlength="200" value="' + esc(cur ? cur.reason || '' : '') + '">' +
+    '<label>' + (isW ? 'وسيلة السحب' : 'مصدر / وجهة المبلغ') + '</label><select id="eq_s">' + srcOpts(cur ? srcOf(cur) : (type == 'base' ? 'none' : 'cash'), type == 'base') + '</select>' +
+    (isW ? '<div id="eq_h" style="font-size:12px;color:var(--m);margin-top:6px"></div>' : '');
+  modal((cur ? 'تعديل: ' : 'تسجيل: ') + (isW ? 'سحب' : TYPE[type]), body, () => {
+    const t = showType ? $('eq_t').value : (cur ? cur.type : type), amt = r2(num($('eq_a').value)), date = $('eq_d').value, reason = $('eq_r').value.trim(), src = $('eq_s').value;
+    if (!(amt > 0) || amt > 1e12) return 'اكتب مبلغًا صحيحًا أكبر من صفر';
+    if (!dateOk(date)) return 'اختر تاريخًا صحيحًا';
+    const lk = closeLock(date); if (lk) return lk;
+    if ((t === 'wp' || t === 'wc') && !reason) return 'سبب السحب إجباري';
+    if (t !== 'base' && src === 'none') return 'اختر الخزنة أو البنك';
+    if (t === 'base' && src !== 'none' && src !== 'cash' && !B().some(b => b.id == src)) return 'مصدر غير صحيح';
+    if (cur) {
+      const b4 = describe(cur), err = sim(() => { const r = db.eqm.find(x => x.id == cur.id); Object.assign(r, {amount: amt, date, reason, src}); });
+      if (err) return err;
+      Object.assign(cur, {amount: amt, date, reason, src}); audit(cur.id, 'تعديل', 'قبل: ' + b4 + ' | بعد: ' + describe(cur));
+    } else {
+      const rec = {id: nid('E'), no: 0, date, type: t, amount: amt, reason, src, u: ME().u, st: '', ts: Date.now()};
+      // ترقيم مستقل: السحوبات (wp/wc) ترقيم واحد، رأس المال (base/add) ترقيم واحد
+      rec.no = nextNo(E().filter(r => (isOut(r)) === (isOut(rec))));
+      const err = sim(() => { db.eqm.push(Object.assign({}, rec)); });
+      if (err) return err;
+      E().push(rec); audit(rec.id, 'إنشاء', describe(rec));
+    }
+    store(); storeNow(); render(); return '';
+  });
+  if (isW) { const h = () => { const t = showType ? $('eq_t').value : cur.type; $('eq_h').textContent = t == 'wp' ? 'الأرباح المتاحة للتوزيع الآن: ' + money(profAvail() + (cur && cur.type == 'wp' ? +cur.amount : 0)) : 'رصيد رأس المال الحالي: ' + money(capBal() + (cur && cur.type == 'wc' ? +cur.amount : 0)); }; h(); if (showType) $('eq_t').onchange = h; }
+}
+function cancelRec(id, coll){
+  if (!guard()) return;
+  const arr = coll == 'bxf' ? X() : E(), cur = arr.find(r => r.id == id);
+  if (!cur || cur.st === 'x') return;
+  modal('إلغاء العملية #' + cur.no, '<div style="font-size:13px;margin-bottom:6px">' + esc(coll == 'bxf' ? bxDesc(cur) : describe(cur)) + '</div><div style="font-size:12px;color:var(--m)">لن تُحذف العملية؛ تبقى في الكشف بحالة «ملغاة» ويُعكس أثرها على الأرصدة تلقائيًا.</div><label>سبب الإلغاء (إجباري)</label><input id="eq_cx" type="text" maxlength="200">', () => {
+    const why = $('eq_cx').value.trim(); if (!why) return 'اكتب سبب الإلغاء';
+    const err = sim(() => { (coll == 'bxf' ? db.bxf : db.eqm).find(x => x.id == id).st = 'x'; }); if (err) return 'لا يمكن الإلغاء: ' + err;
+    Object.assign(cur, {st: 'x', cxr: why, cxu: ME().u, cxd: today()});
+    audit(id, 'إلغاء', (coll == 'bxf' ? bxDesc(cur) : describe(cur)) + ' | السبب: ' + why, coll);
+    store(); storeNow(); render(); return '';
+  }, 'تأكيد الإلغاء');
+}
+
+// ---------- أدوات العرض ----------
+const card = (l, v, c) => '<div class="card"><small>' + l + '</small><b' + (c ? ' style="color:' + c + '"' : '') + '>' + money(v) + '</b></div>';
+const stat = r => r.st === 'x' ? '<span class="bd r">ملغاة</span>' : '<span class="bd g">سارية</span>';
+const act = r => (typeof canWrite == 'function' && canWrite('eqm') && r.st !== 'x') ? '<button class="btn sm w" onclick="eqEdit(\'' + r.id + '\')">✏️</button> <button class="btn sm d" onclick="eqCancel(\'' + r.id + '\')">⛔ إلغاء</button>' : (r.st === 'x' ? '<small>' + esc(r.cxr || '') + '</small>' : '');
+const head = (t, extra) => '<div class="bar"><h1>' + t + '</h1><div><button class="btn i" onclick="pagePrint()">🖨 طباعة / PDF / صورة</button>' + (extra || '') + '</div></div>';
+const range = () => '<div class="noprint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0"><label>من</label><input type="date" style="width:auto;flex:1;min-width:120px;margin:0" id="eq_f" value="' + EQ.from + '" onchange="eqRange()"><label>إلى</label><input type="date" style="width:auto;flex:1;min-width:120px;margin:0" id="eq_t2" value="' + EQ.to + '" onchange="eqRange()"><button class="btn sm" style="width:auto" onclick="eqClr()">مسح</button></div>';
+const inEq = r => (!EQ.from || String(r.date || '') >= EQ.from) && (!EQ.to || String(r.date || '') <= EQ.to);
+const search = ph => '<input id="q" placeholder="' + ph + '" oninput="filt()">';
+const wrapT = (cols, rows) => '<div class="tw"><table><thead><tr>' + cols.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody id="tb">' + (rows || '<tr class="empty"><td colspan="' + cols.length + '">لا توجد عمليات</td></tr>') + '</tbody></table></div>';
+const wRows = () => live(E()).filter(r => r.type === 'wp' || r.type === 'wc');
+
+// ---------- صفحة الأرباح ----------
+function pgProf(){
+  const f = EQ.from, t = EQ.to, inF = x => (!f || String(x.date || '') >= f) && (!t || String(x.date || '') <= t), inT = x => !t || String(x.date || '') <= t;
+  const net = profFor(f, t), cum = profFor('', t), wdP = S(live(E()).filter(r => r.type === 'wp' && inF(r)), r => r.amount), wdC = S(live(E()).filter(r => r.type === 'wp' && inT(r)), r => r.amount), rem = r2(cum - wdC);
+  const s = S(db.sales.filter(inF), x => x.total), rr = S(db.sret.filter(inF), x => x.total), cg = S(db.sales.filter(inF), x => x.qty * x.cost) - S(db.sret.filter(inF), x => x.qty * x.cost), oi = S(db.income.filter(inF), x => x.amount), ex = S(db.expenses.filter(x => inF(x) && x.cat != 'مسحوبات شخصية'), x => x.amount), pd = S(db.expenses.filter(x => inF(x) && x.cat == 'مسحوبات شخصية'), x => x.amount);
+  const row = (a, b, bold) => '<tr' + (bold ? ' style="font-weight:700"' : '') + '><td>' + a + '</td><td>' + money(b) + '</td></tr>';
+  return head('💹 الأرباح', '<button class="btn p" onclick="eqOpen(\'wp\')">➕ سحب من الأرباح</button>') + range() +
+    '<div class="cards">' + card('إجمالي صافي أرباح الفترة', net) + card('الأرباح المتراكمة (حتى نهاية الفترة)', cum) + card('المسحوب من الأرباح (الفترة)', wdP, '#c0392b') + card('إجمالي المسحوب حتى نهاية الفترة', wdC, '#c0392b') + card('صافي الأرباح المتبقية بعد المسحوبات', rem, rem < 0 ? '#c0392b' : '#1e8449') + '</div>' +
+    '<div class="tw"><table><thead><tr><th>كيف حُسب صافي ربح الفترة</th><th>المبلغ</th></tr></thead><tbody>' + row('المبيعات (الفواتير القائمة، بدون عروض الأسعار)', s) + row('المرتجعات', -rr) + row('تكلفة البضاعة المباعة (بعد مرتجعاتها)', -cg) + row('الإيرادات الأخرى', oi) + row('المصروفات التشغيلية (بدون المسحوبات)', -ex) + row('صافي الربح المحاسبي', net, 1) + '</tbody></table></div>' +
+    '<div class="pan" style="margin-top:10px;font-size:13px;line-height:1.9">• السحب من الأرباح يخفض «الأرباح المتاحة للتوزيع» فقط، ولا يغيّر صافي الربح المحاسبي ولا يُحسب مصروفًا.<br>• الربح المحاسبي ليس هو السيولة: رصيد الخزنة الآن <b>' + money(cash()) + '</b>' + (B().length ? ' — وأرصدة البنوك: ' + B().map(b => esc(b.name) + ' ' + money(bankBal(b.id))).join(' ، ') : '') + '.' + (pd ? '<br>• مسحوبات شخصية قديمة مسجّلة كمصروف في نفس الفترة: ' + money(pd) + ' (خارج الربح كما كانت، ولم تُخصم من الأرباح المتاحة هنا لتجنب الخصم مرتين).' : '') + '</div>';
+}
+// ---------- كشف حساب الأرباح ----------
+function pgPst(){
+  const all = (E().filter(r => r.type === 'wp')).slice().sort(ord); let paid = 0; const bal = {};
+  all.forEach(r => { if (r.st === 'x') return; const av = profFor('', r.date) - paid; bal[r.id] = [r2(av), r2(av - r.amount)]; paid += +r.amount; });
+  const rows = all.filter(inEq).reverse().map(r => '<tr data-date="' + esc(r.date) + '"' + (r.st === 'x' ? ' style="opacity:.55"' : '') + '><td>' + r.no + '</td><td>' + esc(r.date) + '</td><td>' + money(r.amount) + '</td><td>' + esc(r.reason || '') + '</td><td>' + esc(r.u || '') + '</td><td>' + esc(srcName(srcOf(r))) + '</td><td>' + (bal[r.id] ? money(bal[r.id][0]) : '—') + '</td><td>' + (bal[r.id] ? money(bal[r.id][1]) : '—') + '</td><td>' + stat(r) + '</td><td class="noprint">' + act(r) + '</td></tr>').join('');
+  const tot = S(all.filter(r => r.st !== 'x' && inEq(r)), r => r.amount);
+  return head('📒 كشف حساب الأرباح') + range() + '<div class="cards">' + card('إجمالي المسحوب (المعروض)', tot, '#c0392b') + card('الأرباح المتاحة الآن', profAvail()) + '</div>' + search('ابحث بالسبب أو المستخدم أو الرقم أو المبلغ...') +
+    wrapT(['الرقم', 'التاريخ', 'المبلغ المخصوم', 'السبب', 'المستخدم', 'الوسيلة', 'الرصيد قبل', 'الرصيد بعد', 'الحالة', ''], rows) + '<small style="color:var(--m)">الرصيد = الأرباح المحاسبية المحققة حتى تاريخ العملية ناقص المسحوبات السارية السابقة. العمليات الملغاة تبقى ظاهرة ولا تدخل في الأرصدة.</small>';
+}
+// ---------- رأس المال ----------
+function pgCap(){
+  const all = E().filter(r => r.type !== 'wp').slice().sort(ord); let run = 0; const bal = {};
+  all.forEach(r => { if (r.st === 'x') return; const b4 = run; run += r.type === 'wc' ? -r.amount : +r.amount; bal[r.id] = [r2(b4), r2(run)]; });
+  const rows = all.filter(inEq).reverse().map(r => '<tr data-date="' + esc(r.date) + '"' + (r.st === 'x' ? ' style="opacity:.55"' : '') + '><td>' + r.no + '</td><td>' + esc(r.date) + '</td><td>' + TYPE[r.type] + '</td><td>' + (r.type === 'wc' ? '-' : '+') + money(r.amount) + '</td><td>' + esc(r.reason || '') + '</td><td>' + esc(srcName(srcOf(r))) + '</td><td>' + esc(r.u || '') + '</td><td>' + (bal[r.id] ? money(bal[r.id][1]) : '—') + '</td><td>' + stat(r) + '</td><td class="noprint">' + act(r) + '</td></tr>').join('');
+  return head('🏛 رأس المال', '<button class="btn p" onclick="eqOpen(\'base\')">➕ رأس مال أساسي</button><button class="btn p" onclick="eqOpen(\'add\')">➕ إضافة لرأس المال</button>') + range() +
+    '<div class="cards">' + card('رأس المال الأساسي', sumT('base')) + card('الإضافات الجديدة', sumT('add')) + card('المسحوبات من رأس المال', sumT('wc'), '#c0392b') + card('رصيد رأس المال الحالي', capBal(), '#1e8449') + '</div>' + search('ابحث في حركات رأس المال...') +
+    wrapT(['الرقم', 'التاريخ', 'النوع', 'المبلغ', 'البيان', 'الوسيلة', 'المستخدم', 'الرصيد بعد', 'الحالة', ''], rows) + '<small style="color:var(--m)">رأس المال الأساسي مسجّل بدون أثر على الخزنة (لأنه موجود فعلًا ضمن الرصيد الافتتاحي والمخزون). الإضافة الجديدة تزيد الخزنة/البنك، والسحب منه ينقصهما ولا يمس الأرباح.</small>';
+}
+// ---------- المسحوبات ----------
+function pgDraw(){
+  const all = E().filter(isOut).slice().sort(ord).reverse().filter(inEq);
+  const rows = all.map(r => '<tr data-date="' + esc(r.date) + '"' + (r.st === 'x' ? ' style="opacity:.55"' : '') + '><td>' + r.no + '</td><td>' + esc(r.date) + '</td><td>' + TYPE[r.type] + '</td><td>' + money(r.amount) + '</td><td>' + esc(r.reason || '') + '</td><td>' + esc(srcName(srcOf(r))) + '</td><td>' + esc(r.u || '') + '</td><td>' + stat(r) + '</td><td class="noprint">' + act(r) + '</td></tr>').join('');
+  const au = [...A()].sort((a, b) => b.ts - a.ts).slice(0, 300).map(a => '<tr data-date="' + esc(a.date || '') + '"><td>' + new Date(a.ts).toLocaleString('ar-EG') + '</td><td>' + esc(a.u) + '</td><td>' + esc(a.act) + '</td><td>' + esc(a.desc) + '</td></tr>').join('');
+  return head('💳 المسحوبات', '<button class="btn p" onclick="eqOpen(\'wp\')">➕ تسجيل سحب</button>') + range() +
+    '<div class="cards">' + card('مسحوبات من الأرباح', S(live(E()).filter(r => r.type === 'wp' && inEq(r)), r => r.amount), '#c0392b') + card('مسحوبات من رأس المال', S(live(E()).filter(r => r.type === 'wc' && inEq(r)), r => r.amount), '#c0392b') + card('رصيد الخزنة', cash()) + '</div>' + search('ابحث في المسحوبات...') +
+    wrapT(['الرقم', 'التاريخ', 'النوع', 'المبلغ', 'السبب', 'الوسيلة', 'المستخدم', 'الحالة', ''], rows) +
+    '<h3 style="margin-top:18px">🕵️ سجل المراجعة (إنشاء / تعديل / إلغاء)</h3><div class="tw"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>التفاصيل</th></tr></thead><tbody>' + (au || '<tr><td colspan="4">لا توجد حركات</td></tr>') + '</tbody></table></div>';
+}
+// ---------- البنوك والتحويل بين الخزنة والبنك ----------
+const bxDesc = t => (t.dir === 'dep' ? 'إيداع من الخزنة في ' : 'سحب من ') + srcName(t.bank) + ' #' + t.no + ' — ' + money(t.amount) + ' — ' + (t.date || '') + (t.note ? ' — ' + t.note : '');
+function openBank(id){
+  if (!guard()) return;
+  const cur = id ? B().find(b => b.id == id) : null;
+  modal(cur ? 'تعديل بنك' : 'إضافة حساب بنكي', '<label>اسم البنك / الحساب</label><input id="bk_n" maxlength="80" value="' + esc(cur ? cur.name : '') + '">' + (cur ? '' : '<label>الرصيد الافتتاحي</label><input id="bk_o" type="number" step="0.01" min="0" value="0">'), () => {
+    const n = $('bk_n').value.trim(); if (!n) return 'اكتب اسم البنك';
+    if (B().some(b => b.name == n && (!cur || b.id != cur.id))) return 'الاسم مستخدم بالفعل';
+    if (cur) { const o = cur.name; cur.name = n; audit(cur.id, 'تعديل', 'تغيير اسم البنك من ' + o + ' إلى ' + n, 'banks'); }
+    else { const o = r2(num($('bk_o').value) || 0); if (o < 0) return 'الرصيد الافتتاحي لا يكون سالبًا'; const b = {id: nid('B'), name: n, open: o}; B().push(b); audit(b.id, 'إنشاء', 'إضافة بنك ' + n + ' برصيد افتتاحي ' + money(o), 'banks'); }
+    store(); storeNow(); render(); return '';
+  });
+}
+function openXfer(dir){
+  if (!guard()) return; if (!B().length) return alert('أضف حساب بنكي أولًا');
+  modal(dir == 'dep' ? 'إيداع من الخزنة في البنك' : 'سحب من البنك إلى الخزنة', '<label>البنك</label><select id="bx_b">' + B().map(b => '<option value="' + esc(b.id) + '">' + esc(b.name) + ' (' + money(bankBal(b.id)) + ')</option>').join('') + '</select><label>المبلغ</label><input id="bx_a" type="number" min="0.01" step="0.01"><label>التاريخ</label><input id="bx_d" type="date" value="' + today() + '"><label>ملاحظة</label><input id="bx_n" maxlength="200">', () => {
+    const a = r2(num($('bx_a').value)), d = $('bx_d').value, bank = $('bx_b').value;
+    if (!(a > 0)) return 'اكتب مبلغًا صحيحًا'; if (!dateOk(d)) return 'اختر تاريخًا صحيحًا'; const lk = closeLock(d); if (lk) return lk;
+    const t = {id: nid('X'), no: nextNo(X()), date: d, dir, bank, amount: a, note: $('bx_n').value.trim(), u: ME().u, st: '', ts: Date.now()};
+    const err = sim(() => { db.bxf.push(Object.assign({}, t)); }); if (err) return err;
+    X().push(t); audit(t.id, 'إنشاء', bxDesc(t), 'bxf'); store(); storeNow(); render(); return '';
+  });
+}
+function pgBank(){
+  const rows = B().map(b => '<tr><td>' + esc(b.name) + '</td><td>' + money(b.open) + '</td><td><b>' + money(bankBal(b.id)) + '</b></td><td class="noprint"><button class="btn sm w" onclick="eqBank(\'' + b.id + '\')">✏️ الاسم</button></td></tr>').join('');
+  const mv = []; live(E()).forEach(r => { const s = srcOf(r); if (s !== 'cash' && s !== 'none') mv.push({date: r.date, ts: r.ts, no: r.no, b: s, txt: TYPE[r.type] + ' #' + r.no + (r.reason ? ' — ' + r.reason : ''), v: r.type === 'add' ? +r.amount : -r.amount}); });
+  X().forEach(t => mv.push({date: t.date, ts: t.ts, no: t.no, b: t.bank, txt: (t.dir === 'dep' ? 'إيداع من الخزنة' : 'سحب إلى الخزنة') + ' #' + t.no + (t.note ? ' — ' + t.note : ''), v: t.dir === 'dep' ? +t.amount : -t.amount, x: t}));
+  const xs = X().slice().sort(ord).reverse().filter(inEq).map(t => '<tr data-date="' + esc(t.date) + '"' + (t.st === 'x' ? ' style="opacity:.55"' : '') + '><td>' + t.no + '</td><td>' + esc(t.date) + '</td><td>' + (t.dir === 'dep' ? 'إيداع (خزنة ← بنك)' : 'سحب (بنك ← خزنة)') + '</td><td>' + esc(srcName(t.bank)) + '</td><td>' + money(t.amount) + '</td><td>' + esc(t.note || '') + '</td><td>' + esc(t.u || '') + '</td><td>' + stat(t) + '</td><td class="noprint">' + (t.st !== 'x' && typeof canWrite == 'function' && canWrite('eqm') ? '<button class="btn sm d" onclick="eqCancel(\'' + t.id + '\',\'bxf\')">⛔ إلغاء</button>' : esc(t.cxr || '')) + '</td></tr>').join('');
+  return head('🏦 البنوك', '<button class="btn p" onclick="eqBank()">➕ بنك</button><button class="btn p" onclick="eqXfer(\'dep\')">⬇ إيداع</button><button class="btn p" onclick="eqXfer(\'wdr\')">⬆ سحب للخزنة</button>') + range() +
+    '<div class="cards">' + card('رصيد الخزنة', cash()) + card('إجمالي أرصدة البنوك', S(B(), b => bankBal(b.id))) + '</div>' +
+    '<div class="tw"><table><thead><tr><th>البنك</th><th>الرصيد الافتتاحي</th><th>الرصيد الحالي</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="4">لا توجد حسابات بنكية</td></tr>') + '</tbody></table></div>' +
+    '<h3 style="margin-top:14px">التحويلات بين الخزنة والبنوك</h3>' + search('ابحث في التحويلات...') + wrapT(['الرقم', 'التاريخ', 'النوع', 'البنك', 'المبلغ', 'ملاحظة', 'المستخدم', 'الحالة', ''], xs);
+}
+const EQP = {eqProf: pgProf, eqPst: pgPst, eqCap: pgCap, eqDraw: pgDraw, eqBank: pgBank};
+
+// ---------- ربط بالتطبيق ----------
+window.eqOpen = openRec; window.eqCancel = cancelRec; window.eqBank = openBank; window.eqXfer = openXfer;
+window.eqEdit = id => { const r = E().find(x => x.id == id); if (r) openRec(r.type, id); };
+window.eqRange = () => { EQ.from = ($('eq_f') || {}).value || ''; EQ.to = ($('eq_t2') || {}).value || ''; render(); };
+window.eqClr = () => { EQ.from = EQ.to = ''; render(); };
+{ const c = canPage; canPage = function(k){ if (PAGES.includes(k)) return ['admin', 'accountant'].includes(ME().role); return c(k); }; }
+{ const r0 = render; render = function(){ if (PAGES.includes(cur)) { _al = {}; $('main').innerHTML = EQP[cur](); $('main').classList.remove('lst'); if (typeof lockUi == 'function') lockUi(); return; } return r0.apply(this, arguments); }; }
+window.__eq = {profFor, profAvail, capBal, bankBal, cashDelta, sim, state, sumT, openRec};
+try { menu(); } catch (e) {}
+})();
+</script>
 </body>
 </html>
